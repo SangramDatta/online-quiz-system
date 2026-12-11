@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz Examination — QuizPulse</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <span class="brand">
+      <span class="brand-badge">Q</span>
+      <span>QuizPulse &mdash; Exam</span>
+    </span>
+    <div id="timer-box" class="timer-pill">Time :- 02:00</div>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <div class="exam-header">
+        <div>
+          <span id="q-counter" style="font-size:0.82rem; font-weight:700; color:#4f46e5;">Loading...</span>
+          <h1 style="font-size:1.25rem; margin-top:2px;">Online Quiz Examination</h1>
+        </div>
+        <button id="clear-btn" type="button" class="btn btn-outline" style="padding:7px 12px; font-size:0.8rem;">Clear Selection</button>
+      </div>
+
+      <div id="quiz-error" class="alert alert-error" style="margin-top:16px;"></div>
+
+      <!-- Handwritten Wireframe Layout: Question + Options (Left) | Question Number Grid (Right) -->
+      <div class="exam-layout" id="exam-workspace">
+        <div>
+          <div class="question-box">
+            <h2 id="q-text" style="font-size:1.2rem; line-height:1.5;">Loading questions from database...</h2>
+          </div>
+          <p class="muted" style="font-size:0.78rem; font-weight:700; text-transform:uppercase; margin-bottom:10px;">Options</p>
+          <div id="options-container"></div>
+        </div>
+
+        <aside class="palette-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="font-size:0.95rem;">Question Number</h3>
+            <span id="answered-count" class="muted" style="font-size:0.8rem; font-weight:600;">0 / 0</span>
+          </div>
+          <div id="q-palette" class="q-palette"></div>
+          <div class="legend">
+            <div><span class="dot" style="background:#4f46e5;"></span>Current</div>
+            <div><span class="dot" style="background:#10b981;"></span>Answered</div>
+            <div><span class="dot" style="background:#ffffff; border:1px solid #cbd5e1;"></span>Unanswered</div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Bottom Bar: Submit (Left) | Previous & Next (Right) -->
+      <div class="exam-footer">
+        <button id="submit-btn" type="button" class="btn btn-success">Submit</button>
+        <div style="display:flex; gap:10px;">
+          <button id="prev-btn" type="button" class="btn btn-outline">Previous</button>
+          <button id="next-btn" type="button" class="btn btn-primary">Next</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Submit Confirmation Modal -->
+  <div id="submit-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 style="margin-bottom:8px;">Submit Your Exam?</h3>
+      <p id="modal-summary" class="muted" style="font-size:0.9rem; margin-bottom:20px;"></p>
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button id="cancel-submit" type="button" class="btn btn-outline">Cancel</button>
+        <button id="confirm-submit" type="button" class="btn btn-success">Confirm Submit</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    let questions = [];
+    let currentIndex = 0;
+    const answers = {};
+    let timeLeft = 120;
+    let timerId = null;
+
+    function formatTime(sec) {
+      const s = Math.max(0, sec);
+      return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+    }
+
+    function renderQuestion() {
+      const q = questions[currentIndex];
+      document.getElementById("q-counter").textContent = `Question ${currentIndex + 1} of ${questions.length}`;
+      document.getElementById("q-text").textContent = q.question;
+      document.getElementById("answered-count").textContent = `${Object.keys(answers).length} / ${questions.length}`;
+
+      const optWrap = document.getElementById("options-container");
+      optWrap.innerHTML = "";
+      [["A", q.optionA], ["B", q.optionB], ["C", q.optionC], ["D", q.optionD]].forEach(([key, text]) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "option-btn" + (answers[q.questionId] === key ? " selected" : "");
+        btn.innerHTML = `<span class="opt-badge">${key}</span><span>${escapeHtml(text)}</span>`;
+        btn.addEventListener("click", () => {
+          answers[q.questionId] = key;
+          renderQuestion();
+        });
+        optWrap.appendChild(btn);
+      });
+
+      const pal = document.getElementById("q-palette");
+      pal.innerHTML = "";
+      questions.forEach((item, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = String(idx + 1);
+        b.className = "q-num" + (idx === currentIndex ? " current" : (answers[item.questionId] ? " answered" : ""));
+        b.addEventListener("click", () => {
+          currentIndex = idx;
+          renderQuestion();
+        });
+        pal.appendChild(b);
+      });
+
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled = currentIndex === questions.length - 1;
+    }
+
+    async function submitQuiz() {
+      if (timerId) clearInterval(timerId);
+      let correct = 0;
+      const review = questions.map(q => {
+        const userAnswer = answers[q.questionId] || null;
+        const expected = String(q.correctAnswer || "").trim().toUpperCase();
+        const isCorrect = userAnswer === expected;
+        if (isCorrect) correct++;
+        return {
+          question: q.question,
+          optionA: q.optionA,
+          optionB: q.optionB,
+          optionC: q.optionC,
+          optionD: q.optionD,
+          userAnswer,
+          correctAnswer: expected,
+          isCorrect
+        };
+      });
+
+      const student = getLoggedInStudent();
+      const summary = {
+        studentName: student ? student.name : "Guest Student",
+        totalQuestions: questions.length,
+        correctAnswers: correct,
+        wrongAnswers: questions.length - correct,
+        score: correct,
+        quizDate: new Date().toISOString(),
+        review
+      };
+      localStorage.setItem("last_quiz_result", JSON.stringify(summary));
+
+      if (student && student.studentId) {
+        try {
+          await QuizAPI.saveResult({
+            studentId: student.studentId,
+            totalQuestions: questions.length,
+            correctAnswers: correct,
+            score: correct
+          });
+        } catch (err) {
+          console.warn("Could not save result to backend:", err);
+        }
+      }
+      window.location.href = "result.html";
+    }
+
+    document.getElementById("prev-btn").addEventListener("click", () => {
+      if (currentIndex > 0) { currentIndex--; renderQuestion(); }
+    });
+    document.getElementById("next-btn").addEventListener("click", () => {
+      if (currentIndex < questions.length - 1) { currentIndex++; renderQuestion(); }
+    });
+    document.getElementById("clear-btn").addEventListener("click", () => {
+      if (!questions.length) return;
+      delete answers[questions[currentIndex].questionId];
+      renderQuestion();
+    });
+    document.getElementById("submit-btn").addEventListener("click", () => {
+      if (!questions.length) return;
+      const answered = Object.keys(answers).length;
+      document.getElementById("modal-summary").textContent =
+        `You have answered ${answered} of ${questions.length} questions. Submit now to see your score?`;
+      document.getElementById("submit-modal").classList.add("open");
+    });
+    document.getElementById("cancel-submit").addEventListener("click", () => {
+      document.getElementById("submit-modal").classList.remove("open");
+    });
+    document.getElementById("confirm-submit").addEventListener("click", () => {
+      document.getElementById("submit-modal").classList.remove("open");
+      submitQuiz();
+    });
+
+    (async () => {
+      try {
+        questions = await QuizAPI.getQuestions();
+        if (!Array.isArray(questions) || questions.length === 0) {
+          throw new Error("No questions returned by /api/questions.");
+        }
+        timeLeft = Math.max(60, questions.length * 25);
+        document.getElementById("timer-box").textContent = "Time :- " + formatTime(timeLeft);
+        renderQuestion();
+        timerId = setInterval(() => {
+          timeLeft--;
+          const box = document.getElementById("timer-box");
+          box.textContent = "Time :- " + formatTime(timeLeft);
+          if (timeLeft <= 30) box.classList.add("urgent");
+          if (timeLeft <= 0) submitQuiz();
+        }, 1000);
+      } catch (err) {
+        const errBox = document.getElementById("quiz-error");
+        errBox.textContent = err.message || "Failed to load questions from http://localhost:8080/api/questions.";
+        errBox.classList.add("show");
+        document.getElementById("exam-workspace").style.display = "none";
+      }
+    })();
+  </script>
+</body>
+</html>

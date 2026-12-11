@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Main Page — QuizPulse</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a href="dashboard.html" class="brand">
+      <span class="brand-badge">Q</span>
+      <span>QuizPulse</span>
+    </a>
+    <nav class="nav-links" id="nav-actions"></nav>
+  </header>
+
+  <main class="container">
+    <div class="card">
+      <h1 id="welcome-title" style="font-size:1.75rem;">Main Page &mdash; Student Dashboard</h1>
+      <p class="muted" style="margin-top:6px;">All questions are loaded live from database  <code></code>.</p>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <small>All Questions</small>
+          <strong id="stat-q-count">--</strong>
+        </div>
+        <div class="stat-box">
+          <small>Completed Attempts</small>
+          <strong id="stat-attempts">0</strong>
+        </div>
+        <div class="stat-box">
+          <small>Average Score</small>
+          <strong id="stat-avg">--</strong>
+        </div>
+      </div>
+
+      <div id="quiz-list"></div>
+    </div>
+
+    <div class="card" style="margin-top:24px;">
+      <h2 style="font-size:1.25rem;">Your Past Results</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Result ID</th>
+              <th>Correct / Total</th>
+              <th>Score</th>
+              <th>Date &amp; Time</th>
+            </tr>
+          </thead>
+          <tbody id="results-body">
+            <tr><td colspan="4" class="muted">Loading results...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <footer>QuizPulse &mdash; Online Quiz &amp; Result Management System</footer>
+  <script src="js/api.js"></script>
+  <script>
+    const student = getLoggedInStudent();
+    const nav = document.getElementById("nav-actions");
+
+    if (student && student.studentId) {
+      document.getElementById("welcome-title").textContent = "Welcome, " + student.name;
+      nav.innerHTML = `
+        <span class="user-pill">${escapeHtml(student.name)}</span>
+        <button type="button" class="btn btn-danger" onclick="logoutStudent()">Logout</button>
+      `;
+    } else {
+      nav.innerHTML = `
+        <a href="login.html" class="btn btn-outline">Login</a>
+        <a href="register.html" class="btn btn-primary">Register</a>
+      `;
+    }
+
+    async function loadDashboard() {
+      const quizList = document.getElementById("quiz-list");
+      try {
+        const questions = await QuizAPI.getQuestions();
+        document.getElementById("stat-q-count").textContent = String(questions.length);
+
+        if (questions.length === 0) {
+          quizList.innerHTML = `<div class="alert alert-error show">No questions found in the database table <code>questions</code>.</div>`;
+        } else {
+          const durationMins = Math.max(1, Math.ceil((questions.length * 25) / 60));
+          quizList.innerHTML = `
+            <div class="quiz-card">
+              <div>
+                <h2 style="font-size:1.2rem; margin-bottom:6px;">Online Quiz Examination</h2>
+                <p class="muted" style="font-size:0.9rem;">
+                  ${questions.length} Questions loaded from database &bull; ~${durationMins} min timed exam
+                </p>
+              </div>
+              <a href="quiz.html" class="btn btn-primary">Start Quiz &rarr;</a>
+            </div>
+          `;
+        }
+      } catch (err) {
+        document.getElementById("stat-q-count").textContent = "0";
+        quizList.innerHTML = `<div class="alert alert-error show">Unable to load questions from <code>http://localhost:8080/api/questions</code>. Make sure Spring Boot is running.</div>`;
+      }
+
+      const tbody = document.getElementById("results-body");
+      if (!student || !student.studentId) {
+        tbody.innerHTML = `<tr><td colspan="4" class="muted">Log in to view your saved results.</td></tr>`;
+        return;
+      }
+
+      try {
+        const results = await QuizAPI.getStudentResults(student.studentId);
+        document.getElementById("stat-attempts").textContent = String(results.length);
+
+        if (results.length > 0) {
+          const avg = Math.round(
+            results.reduce((sum, r) => sum + (r.totalQuestions ? (r.score / r.totalQuestions) * 100 : 0), 0) / results.length
+          );
+          document.getElementById("stat-avg").textContent = avg + "%";
+          tbody.innerHTML = results.slice().reverse().map(r => {
+            const pct = r.totalQuestions ? Math.round((r.score / r.totalQuestions) * 100) : 0;
+            const dateStr = r.quizDate ? new Date(r.quizDate).toLocaleString() : "-";
+            return `
+              <tr>
+                <td>#${r.resultId}</td>
+                <td>${r.correctAnswers} / ${r.totalQuestions}</td>
+                <td><strong>${r.score}</strong> (${pct}%)</td>
+                <td>${escapeHtml(dateStr)}</td>
+              </tr>`;
+          }).join("");
+        } else {
+          tbody.innerHTML = `<tr><td colspan="4" class="muted">No quiz attempts yet. Click Start Quiz above!</td></tr>`;
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="4" style="color:#be123c;">Could not fetch results.</td></tr>`;
+      }
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

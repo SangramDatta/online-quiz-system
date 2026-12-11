@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — QuizPulse</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a href="index.html" class="brand">
+      <span class="brand-badge">Q</span>
+      <span>QuizPulse</span>
+    </a>
+    <nav class="nav-links">
+      <a href="register.html" class="btn btn-primary">Register</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="card auth-card">
+      <h1 style="font-size:1.5rem; margin-bottom:6px;">Student Login</h1>
+      <p class="muted" style="font-size:0.9rem; margin-bottom:20px;">Sign in with your registered email and password</p>
+
+      <div id="login-alert" class="alert alert-error"></div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input id="email" type="email" class="form-control" required placeholder="rahul@gmail.com" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" type="password" class="form-control" required placeholder="Enter your password" />
+        </div>
+        <button id="login-btn" type="submit" class="btn btn-primary" style="width:100%; margin-bottom:10px;">Login</button>
+        <a href="register.html" class="btn btn-outline" style="width:100%;">Register</a>
+      </form>
+    </div>
+  </main>
+
+  <footer>QuizPulse &mdash; Online Quiz &amp; Result Management System</footer>
+  <script src="js/api.js"></script>
+  <script>
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertBox = document.getElementById("login-alert");
+      const btn = document.getElementById("login-btn");
+      alertBox.classList.remove("show");
+
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+
+      btn.disabled = true;
+      btn.textContent = "Signing in...";
+      try {
+        const student = await QuizAPI.loginStudent({ email, password });
+        if (!student || !student.studentId) {
+          throw new Error("Invalid email or password.");
+        }
+        setLoggedInStudent(student);
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        alertBox.textContent = err.message || "Could not connect to http://localhost:8080/api/students/login";
+        alertBox.classList.add("show");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Login";
+      }
+    });
+  </script>
+</body>
+</html>

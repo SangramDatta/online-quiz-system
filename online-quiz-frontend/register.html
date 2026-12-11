@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register — QuizPulse</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <a href="index.html" class="brand">
+      <span class="brand-badge">Q</span>
+      <span>QuizPulse</span>
+    </a>
+    <nav class="nav-links">
+      <a href="login.html" class="btn btn-outline">Login</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="card auth-card">
+      <h1 style="font-size:1.5rem; margin-bottom:6px;">Student Registration</h1>
+      <p class="muted" style="font-size:0.9rem; margin-bottom:20px;">Create your student account to take quizzes</p>
+
+      <div id="reg-error" class="alert alert-error"></div>
+      <div id="reg-success" class="alert alert-success"></div>
+
+      <form id="register-form">
+        <div class="form-group">
+          <label for="name">Student Name</label>
+          <input id="name" type="text" class="form-control" required placeholder="e.g., Rahul" />
+        </div>
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input id="email" type="email" class="form-control" required placeholder="student@gmail.com" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input id="password" type="password" class="form-control" required minlength="4" placeholder="Create password" />
+        </div>
+        <button id="reg-btn" type="submit" class="btn btn-primary" style="width:100%; margin-bottom:10px;">Register</button>
+        <a href="login.html" class="btn btn-outline" style="width:100%;">Already have an account? Login</a>
+      </form>
+    </div>
+  </main>
+
+  <footer>QuizPulse &mdash; Online Quiz &amp; Result Management System</footer>
+  <script src="js/api.js"></script>
+  <script>
+    document.getElementById("register-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("reg-error");
+      const okBox = document.getElementById("reg-success");
+      const btn = document.getElementById("reg-btn");
+      errBox.classList.remove("show");
+      okBox.classList.remove("show");
+
+      const name = document.getElementById("name").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+
+      if (!name || !email || !password) {
+        errBox.textContent = "Please fill in all fields.";
+        errBox.classList.add("show");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Registering...";
+      try {
+        await QuizAPI.registerStudent({ name, email, password });
+        okBox.textContent = "Registration successful! Redirecting to login...";
+        okBox.classList.add("show");
+        setTimeout(() => { window.location.href = "login.html"; }, 900);
+      } catch (err) {
+        errBox.textContent = err.message || "Email already registered or backend unreachable.";
+        errBox.classList.add("show");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Register";
+      }
+    });
+  </script>
+</body>
+</html>
